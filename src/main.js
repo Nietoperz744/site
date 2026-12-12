@@ -137,7 +137,7 @@ async function loadGoogleData(token) {
   const docs=files.map(f=>({id:f.id,name:f.name,created:f.createdTime,modified:f.modifiedTime,revisions:0,words:0,url:f.webViewLink}));
   const relevant=docs.filter(d=>new Date(d.created).getFullYear()===state.year || new Date(d.modified).getFullYear()===state.year).slice(0,40);
   toast('Reading document details…');
-  await Promise.all(relevant.map(async d=>{
+  for(let i=0;i<relevant.length;i+=5) await Promise.all(relevant.slice(i,i+5).map(async d=>{
     try {
       const doc=await api('https://docs.googleapis.com/v1/documents/'+d.id,token);
       const plainText=extractText(doc.body?.content||[]);
@@ -146,8 +146,14 @@ async function loadGoogleData(token) {
       d.sampled=true;
     } catch {}
     try {
-      const rev=await api('https://www.googleapis.com/drive/v3/files/'+d.id+'/revisions?pageSize=100&fields=revisions(id,modifiedTime,lastModifyingUser(displayName,emailAddress))',token);
-      d.revisions=(rev.revisions||[]).filter(r=>new Date(r.modifiedTime).getFullYear()===state.year).length;
+      let revisions=[], revisionPage;
+      do {
+        const query=new URLSearchParams({pageSize:'1000',fields:'nextPageToken,revisions(id,modifiedTime)'});
+        if(revisionPage) query.set('pageToken',revisionPage);
+        const rev=await api('https://www.googleapis.com/drive/v3/files/'+d.id+'/revisions?'+query,token);
+        revisions.push(...(rev.revisions||[])); revisionPage=rev.nextPageToken;
+      } while(revisionPage && revisions.length<5000);
+      d.revisions=revisions.filter(r=>new Date(r.modifiedTime).getFullYear()===state.year).length;
     } catch {}
   }));
   const docIds=new Set(docs.map(d=>d.id));
