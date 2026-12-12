@@ -143,7 +143,7 @@ function extractText(nodes) {
   });
   walk(nodes); return text;
 }
-function countWordsFromText(text) { return (text.trim().match(/\\S+/g)||[]).length; }
+function countWordsFromText(text) { return (text.trim().match(/\S+/g)||[]).length; }
 function classifyDocument(text, title='') {
   const sample=(title+' '+text.slice(0,18000)).toLowerCase();
   const groups={
@@ -153,15 +153,13 @@ function classifyDocument(text, title='') {
     'Study notes':['definition','formula','summary','exam','homework','lesson','notes','chapter notes','revision','key terms'],
     'Work / planning':['meeting','agenda','project','deadline','objectives','roadmap','action items','budget','strategy']
   };
-  const scores=Object.entries(groups).map(([label,words])=>({label,score:words.reduce((n,w)=>n+(sample.match(new RegExp('\\\\b'+w.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\function countWords(nodes) {
-  let text='';
-  const walk=items=>items.forEach(n=>{ if(n.paragraph) n.paragraph.elements?.forEach(e=>{if(e.textRun?.content) text+=e.textRun.content+' ';}); if(n.table) n.table.tableRows?.forEach(r=>r.tableCells?.forEach(c=>walk(c.content||[]))); if(n.tableOfContents) walk(n.tableOfContents.content||[]); });
-  walk(nodes); return (text.trim().match(/\S+/g)||[]).length;
-}')+'\\\\b','g'))||[]).length,0)})).sort((a,b)=>b.score-a.score);
+  const scores=Object.entries(groups).map(([label,words])=>({
+    label,
+    score:words.reduce((total,word)=>total+(sample.match(new RegExp('\\b'+word+'\\b','g'))||[]).length,0)
+  })).sort((a,b)=>b.score-a.score);
   if(!scores[0]?.score) return 'Other / mixed';
   return scores[0].label;
 }
-
 function openStory() { state.slide=0; $('#story').hidden=false; document.body.classList.add('story-open'); renderSlide(); }
 function changeSlide(n) { state.slide=Math.max(0,Math.min(slides.length-1,state.slide+n)); renderSlide(); }
 function renderSlide() {
