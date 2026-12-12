@@ -37,7 +37,8 @@ function yearData(data, year) {
   const peakDay = weekdayCounts.indexOf(Math.max(...weekdayCounts));
   const peakHour = hourCounts.indexOf(Math.max(...hourCounts));
   const totalWords = docs.reduce((s,d) => s + (d.words || 0), 0);
-  const categories = docs.reduce((acc,d) => { const k=d.category||'Unclassified'; acc[k]=(acc[k]||0)+1; return acc; },{});
+  const classified = docs.filter(d=>d.category);
+  const categories = classified.reduce((acc,d) => { acc[d.category]=(acc[d.category]||0)+1; return acc; },{});
   const categoryLeaders = Object.entries(categories).sort((a,b)=>b[1]-a[1]);
   const oldest = [...docs].filter(d=>new Date(d.created).getFullYear()<year).sort((a,b)=>new Date(a.modified)-new Date(b.modified))[0];
   const comeback = oldest && (new Date(oldest.modified)-new Date(oldest.created))/(86400000)>90 ? oldest : null;
