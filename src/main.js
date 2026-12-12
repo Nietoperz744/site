@@ -7,14 +7,14 @@ const slides = ['intro', 'overview', 'rhythm', 'documents', 'genres', 'patterns'
 const demo = {
   user: 'Alex',
   docs: [
-    { id:'1', name:'The big project', created:'2026-01-08T10:12:00Z', modified:'2026-12-04T20:41:00Z', revisions:38, words:4820, url:'#' },
-    { id:'2', name:'Untitled document', created:'2026-02-14T18:20:00Z', modified:'2026-02-14T18:51:00Z', revisions:2, words:124, url:'#' },
-    { id:'3', name:'Worldbuilding notes', created:'2026-03-03T22:10:00Z', modified:'2026-11-29T23:15:00Z', revisions:24, words:3160, url:'#' },
-    { id:'4', name:'School stuff', created:'2026-04-19T08:03:00Z', modified:'2026-10-12T16:30:00Z', revisions:17, words:2110, url:'#' },
-    { id:'5', name:'Shopping list', created:'2026-06-02T12:00:00Z', modified:'2026-06-02T12:06:00Z', revisions:1, words:42, url:'#' },
-    { id:'6', name:'Game design document', created:'2026-07-11T21:15:00Z', modified:'2026-12-10T00:22:00Z', revisions:51, words:6230, url:'#' },
-    { id:'7', name:'Ideas', created:'2026-09-01T19:00:00Z', modified:'2026-12-01T21:08:00Z', revisions:29, words:1780, url:'#' },
-    { id:'8', name:'Meeting notes', created:'2026-11-20T09:00:00Z', modified:'2026-11-20T09:40:00Z', revisions:4, words:390, url:'#' }
+    { id:'1', name:'The big project', created:'2026-01-08T10:12:00Z', modified:'2026-12-04T20:41:00Z', revisions:38, words:4820, category:'Fiction / storytelling', url:'#' },
+    { id:'2', name:'Untitled document', created:'2026-02-14T18:20:00Z', modified:'2026-02-14T18:51:00Z', revisions:2, words:124, category:'Other / mixed', url:'#' },
+    { id:'3', name:'Worldbuilding notes', created:'2026-03-03T22:10:00Z', modified:'2026-11-29T23:15:00Z', revisions:24, words:3160, category:'Horror / dark fiction', url:'#' },
+    { id:'4', name:'School stuff', created:'2026-04-19T08:03:00Z', modified:'2026-10-12T16:30:00Z', revisions:17, words:2110, category:'School essays', url:'#' },
+    { id:'5', name:'Shopping list', created:'2026-06-02T12:00:00Z', modified:'2026-06-02T12:06:00Z', revisions:1, words:42, category:'Other / mixed', url:'#' },
+    { id:'6', name:'Game design document', created:'2026-07-11T21:15:00Z', modified:'2026-12-10T00:22:00Z', revisions:51, words:6230, category:'Work / planning', url:'#' },
+    { id:'7', name:'Ideas', created:'2026-09-01T19:00:00Z', modified:'2026-12-01T21:08:00Z', revisions:29, words:1780, category:'Study notes', url:'#' },
+    { id:'8', name:'Meeting notes', created:'2026-11-20T09:00:00Z', modified:'2026-11-20T09:40:00Z', revisions:4, words:390, category:'Work / planning', url:'#' }
   ],
   activity: Array.from({length: 186}, (_,i) => {
     const d = new Date(Date.UTC(2026, Math.floor(i/16), 1 + (i*7)%27, 8 + (i*13)%16));
