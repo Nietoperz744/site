@@ -130,7 +130,7 @@ async function loadGoogleData(token) {
 function countWords(nodes) {
   let text='';
   const walk=items=>items.forEach(n=>{ if(n.paragraph) n.paragraph.elements?.forEach(e=>{if(e.textRun?.content) text+=e.textRun.content+' ';}); if(n.table) n.table.tableRows?.forEach(r=>r.tableCells?.forEach(c=>walk(c.content||[]))); if(n.tableOfContents) walk(n.tableOfContents.content||[]); });
-  walk(nodes); return (text.trim().match(/\\S+/g)||[]).length;
+  walk(nodes); return (text.trim().match(/\S+/g)||[]).length;
 }
 
 function openStory() { state.slide=0; $('#story').hidden=false; document.body.classList.add('story-open'); renderSlide(); }
