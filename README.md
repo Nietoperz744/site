@@ -33,7 +33,7 @@ The app requests read-only scopes. The OAuth client ID is saved in this browser 
 
 ## How content analysis works
 
-The app reads the text of up to 100 Docs relevant to the selected year through the Google Docs API. A lightweight keyword-based classifier runs locally in the browser and assigns one best-fit category per document. It does not upload document text to a server. This is a rough signal, not an AI judgement: mixed documents, short documents, non-English text, and unusual writing styles may be misclassified. The category totals only include Docs whose contents were successfully read.
+The app reads the text of up to 40 Docs relevant to the selected year through the Google Docs API. A lightweight keyword-based classifier runs locally in the browser and assigns one best-fit category per document. It does not upload document text to a server. This is a rough signal, not an AI judgement: mixed documents, short documents, non-English text, and unusual writing styles may be misclassified. The category totals only include Docs whose contents were successfully read.
 
 ## Data accuracy notes
 
