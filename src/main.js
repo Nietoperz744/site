@@ -144,7 +144,8 @@ async function loadGoogleData(token) {
     } while(activityPage && activityItems.length<5000);
   } catch { activityItems=[]; }
   const docs=files.map(f=>({id:f.id,name:f.name,created:f.createdTime,modified:f.modifiedTime,revisions:0,words:0,url:f.webViewLink}));
-  const relevant=docs.filter(d=>new Date(d.created).getFullYear()===state.year || new Date(d.modified).getFullYear()===state.year).slice(0,40);
+  const activityDocIds=new Set(activityItems.flatMap(a=>(a.targets||[]).map(t=>(t.driveItem?.name||'').split('/').pop())));
+  const relevant=docs.filter(d=>new Date(d.created).getFullYear()===state.year || new Date(d.modified).getFullYear()===state.year || activityDocIds.has(d.id)).slice(0,40);
   toast('Reading document details…');
   for(let i=0;i<relevant.length;i+=5) await Promise.all(relevant.slice(i,i+5).map(async d=>{
     try {
