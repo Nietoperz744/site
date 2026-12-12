@@ -122,7 +122,14 @@ async function loadGoogleData(token) {
     files.push(...(res.files||[])); pageToken=res.nextPageToken;
   } while(pageToken && files.length<5000);
   const start=new Date(state.year,0,1).toISOString(), end=new Date(state.year+1,0,1).toISOString();
-  const activity=await api('https://driveactivity.googleapis.com/v2/activity:query',token,{method:'POST',body:JSON.stringify({pageSize:100,filter:`time >= "${start}" AND time < "${end}"`,consolidationStrategy:{none:{}}})}).catch(()=>({activities:[]}));
+  let activityItems=[], activityPage;
+  try {
+    do {
+      const page=await api('https://driveactivity.googleapis.com/v2/activity:query',token,{method:'POST',body:JSON.stringify({pageSize:1000,pageToken:activityPage,filter:`time >= "${start}" AND time < "${end}"`,consolidationStrategy:{none:{}}})});
+      activityItems.push(...(page.activities||[]));
+      activityPage=page.nextPageToken;
+    } while(activityPage && activityItems.length<5000);
+  } catch { activityItems=[]; }
   const docs=files.map(f=>({id:f.id,name:f.name,created:f.createdTime,modified:f.modifiedTime,revisions:0,words:0,url:f.webViewLink}));
   const relevant=docs.filter(d=>new Date(d.created).getFullYear()===state.year || new Date(d.modified).getFullYear()===state.year).slice(0,40);
   toast('Reading document details…');
@@ -139,7 +146,12 @@ async function loadGoogleData(token) {
       d.revisions=(rev.revisions||[]).filter(r=>new Date(r.modifiedTime).getFullYear()===state.year).length;
     } catch {}
   }));
-  const events=(activity.activities||[]).map(a=>({time:a.timestamp||a.timeRange?.endTime,type:'edit'})).filter(a=>a.time);
+  const docIds=new Set(docs.map(d=>d.id));
+  const events=activityItems.filter(a=>(a.targets||[]).some(t=>{
+    const resource=t.driveItem?.name||'';
+    const id=resource.split('/').pop();
+    return docIds.has(id);
+  })).map(a=>({time:a.timestamp||a.timeRange?.endTime,type:'edit'})).filter(a=>a.time);
   return {user:'there',docs,activity:events};
 }
 function extractText(nodes) {
@@ -155,11 +167,11 @@ function countWordsFromText(text) { return (text.trim().match(/\S+/g)||[]).lengt
 function classifyDocument(text, title='') {
   const sample=(title+' '+text.slice(0,18000)).toLowerCase();
   const groups={
-    'Horror / dark fiction':['horror','nightmare','blood','scream','haunted','corpse','murder','fear','terror','darkness','monster','ghost','killer','death','suspense'],
-    'Fiction / storytelling':['chapter','character','protagonist','dialogue','once upon','scene','plot','story','narrator','worldbuilding','fiction'],
-    'School essays':['introduction','conclusion','thesis','bibliography','references','in conclusion','therefore','essay','analysis','argument','according to'],
-    'Study notes':['definition','formula','summary','exam','homework','lesson','notes','chapter notes','revision','key terms'],
-    'Work / planning':['meeting','agenda','project','deadline','objectives','roadmap','action items','budget','strategy']
+    'Horror / dark fiction':['horror','nightmare','blood','scream','haunted','corpse','murder','fear','terror','darkness','monster','ghost','killer','death','suspense','koszmar','krew','krzyk','duch','morderstwo','zabójca','śmierć','groza','potwór','nawiedzony'],
+    'Fiction / storytelling':['chapter','character','protagonist','dialogue','once upon','scene','plot','story','narrator','worldbuilding','fiction','rozdział','bohater','dialog','fabuła','opowiadanie','powieść','scena','narracja','świat przedstawiony'],
+    'School essays':['introduction','conclusion','thesis','bibliography','references','in conclusion','therefore','essay','analysis','argument','according to','rozprawka','wypracowanie','wstęp','zakończenie','teza','argumentacja','bibliografia','źródła','wnioski','po pierwsze'],
+    'Study notes':['definition','formula','summary','exam','homework','lesson','notes','chapter notes','revision','key terms','notatki','sprawdzian','egzamin','zadanie domowe','lekcja','definicja','wzór','podsumowanie','kartkówka'],
+    'Work / planning':['meeting','agenda','project','deadline','objectives','roadmap','action items','budget','strategy','spotkanie','termin','harmonogram','budżet','cele','zadania','plan projektu']
   };
   const scores=Object.entries(groups).map(([label,words])=>({
     label,
