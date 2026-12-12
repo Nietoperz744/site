@@ -27,7 +27,8 @@ function fmt(n) { return new Intl.NumberFormat().format(n); }
 function yearData(data, year) {
   // Drive exposes only the latest modifiedTime. Count Docs created or last modified
   // in the selected year; do not pretend to know intermediate historical edits.
-  const docs = data.docs.filter(d => new Date(d.created).getFullYear() === year || new Date(d.modified).getFullYear() === year);
+  const activityDocIds = new Set(data.activity.filter(a=>new Date(a.time).getFullYear()===year).map(a=>a.docId).filter(Boolean));
+  const docs = data.docs.filter(d => new Date(d.created).getFullYear() === year || new Date(d.modified).getFullYear() === year || activityDocIds.has(d.id));
   const created = docs.filter(d => new Date(d.created).getFullYear() === year);
   const edited = docs.filter(d => new Date(d.modified).getFullYear() === year);
   const events = data.activity.filter(a => new Date(a.time).getFullYear() === year);
@@ -157,11 +158,12 @@ async function loadGoogleData(token) {
     } catch {}
   }));
   const docIds=new Set(docs.map(d=>d.id));
-  const events=activityItems.filter(a=>(a.targets||[]).some(t=>{
-    const resource=t.driveItem?.name||'';
-    const id=resource.split('/').pop();
-    return docIds.has(id);
-  })).map(a=>({time:a.timestamp||a.timeRange?.endTime,type:'edit'})).filter(a=>a.time);
+  const events=activityItems.flatMap(a=>{
+    const time=a.timestamp||a.timeRange?.endTime;
+    if(!time) return [];
+    return (a.targets||[]).map(t=>(t.driveItem?.name||'').split('/').pop())
+      .filter(id=>docIds.has(id)).map(docId=>({time,type:'edit',docId}));
+  });
   return {user:'there',docs,activity:events};
 }
 function extractText(nodes) {
