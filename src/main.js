@@ -1,7 +1,7 @@
 import './style.css';
 
 const $ = (s, root = document) => root.querySelector(s);
-const state = { year: new Date().getFullYear() - 1, slide: 0, data: null, mode: 'demo', token: null, busy: false };
+const state = { year: new Date().getFullYear(), slide: 0, data: null, mode: 'demo', token: null, busy: false };
 const slides = ['intro', 'overview', 'rhythm', 'documents', 'personality', 'final'];
 
 const demo = {
@@ -143,7 +143,7 @@ function renderSlide() {
   $('#nextSlide').innerHTML=state.slide===slides.length-1?'REPLAY ↻':'NEXT <span>→</span>';
   const last=state.slide===slides.length-1;
   const screens=[
-    `<div class="story-kicker">DOCS WRAPPED <span>✳</span> ${state.year}</div><div class="story-center"><p class="story-overline">HEY ${escapeHTML(state.data.user||'THERE')},</p><h2>YOUR YEAR<br>WAS <em>WRITTEN.</em></h2><p class="story-small">And we have the receipts.</p><div class="story-orb"></div></div><div class="story-foot">LET'S TAKE A LOOK ↗</div>`,
+    `<div class="story-kicker">DOCS WRAPPED <span>✳</span> ${state.year}${state.mode==='demo'?' · DEMO DATA':''}</div><div class="story-center"><p class="story-overline">HEY ${escapeHTML(state.data.user||'THERE')},</p><h2>YOUR YEAR<br>WAS <em>WRITTEN.</em></h2><p class="story-small">And we have the receipts.</p><div class="story-orb"></div></div><div class="story-foot">LET'S TAKE A LOOK ↗</div>`,
     `<div class="story-kicker">01 — THE BIG PICTURE</div><div class="story-center"><p class="story-overline">YOU CREATED</p><div class="story-number">${fmt(d.created.length)}</div><h2>NEW DOCS.<br><em>NEW IDEAS.</em></h2><p class="story-small">You touched ${fmt(d.docs.length)} documents this year.</p></div><div class="story-foot">EVERY GREAT THING STARTS WITH A BLANK PAGE.</div>`,
     `<div class="story-kicker">02 — YOUR RHYTHM</div><div class="story-center"><p class="story-overline">YOUR MOST ACTIVE MONTH</p><h2 class="story-month">${d.peakMonth.toUpperCase()}<span>✳</span></h2><p class="story-large">You were in your <em>flow state.</em></p><div class="month-bars">${d.monthCounts.map((v,i)=>`<div><i style="height:${Math.max(6,v/Math.max(d.busiest,1)*100)}%"></i><small>${'JFMAMJJASOND'[i]}</small></div>`).join('')}</div><p class="story-small">${fmt(d.events.length)} activity events recorded.</p></div><div class="story-foot">YOUR BUSIEST DAY: ${d.peakDay.toUpperCase()} · ${d.peakHour}</div>`,
     `<div class="story-kicker">03 — THE MAIN CHARACTERS</div><div class="story-center"><p class="story-overline">YOUR MOST REVISITED DOCS</p><h2>THE <em>HEAVY</em><br>ROTATION.</h2><div class="top-docs">${d.top.length?d.top.map((doc,i)=>`<div class="top-doc"><b>0${i+1}</b><span>${escapeHTML(doc.name)}</span><small>${fmt(doc.revisions)} revisions</small></div>`).join(''):'<p>No revision data available yet.</p>'}</div></div><div class="story-foot">SOME IDEAS JUST WON'T LEAVE YOU ALONE.</div>`,
