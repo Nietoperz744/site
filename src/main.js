@@ -85,7 +85,15 @@ function render() {
   $('#connectBtn').onclick = () => $('#modal').hidden = false;
   $('#closeModal').onclick = () => $('#modal').hidden = true;
   $('#demoBtn').onclick = () => { state.data=demo; state.mode='demo'; $('#modal').hidden=true; openStory(); };
-  $('#yearBtn').onclick = () => { const y=prompt('Which year would you like to unwrap?', state.year); if (y && /^20\\d{2}$/.test(y)) { state.year=Number(y); render(); } };
+  $('#yearBtn').onclick = async () => {
+    const y=prompt('Which year would you like to unwrap?', state.year);
+    if (!y || !/^20\\d{2}$/.test(y)) return;
+    if (!state.token) return toast('Connect Google to choose a year. Demo data is fixed to 2026.');
+    const previousYear=state.year;
+    state.year=Number(y);
+    try { state.data=await loadGoogleData(state.token); state.mode='google'; render(); }
+    catch(e) { state.year=previousYear; toast('Could not load that year: '+e.message); }
+  };
   $('#googleAuth').onclick = connectGoogle;
   $('#storyClose').onclick = () => { $('#story').hidden=true; document.body.classList.remove('story-open'); };
   $('#prevSlide').onclick = () => changeSlide(-1);
