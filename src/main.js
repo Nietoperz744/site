@@ -25,32 +25,38 @@ const demo = {
 function escapeHTML(s='') { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(n) { return new Intl.NumberFormat().format(n); }
 function yearData(data, year) {
-  const docs = data.docs.filter(d => new Date(d.created).getFullYear() <= year && new Date(d.modified).getFullYear() >= year);
+  // Drive exposes only the latest modifiedTime. Count Docs created or last modified
+  // in the selected year; do not pretend to know intermediate historical edits.
+  const docs = data.docs.filter(d => new Date(d.created).getFullYear() === year || new Date(d.modified).getFullYear() === year);
   const created = docs.filter(d => new Date(d.created).getFullYear() === year);
   const edited = docs.filter(d => new Date(d.modified).getFullYear() === year);
   const events = data.activity.filter(a => new Date(a.time).getFullYear() === year);
-  const monthCounts = Array(12).fill(0);
-  const weekdayCounts = Array(7).fill(0);
-  const hourCounts = Array(24).fill(0);
+  const monthCounts = Array(12).fill(0), weekdayCounts = Array(7).fill(0), hourCounts = Array(24).fill(0);
   events.forEach(a => { const d = new Date(a.time); monthCounts[d.getMonth()]++; weekdayCounts[d.getDay()]++; hourCounts[d.getHours()]++; });
+  const hasActivity = events.length > 0;
   const peakMonth = monthCounts.indexOf(Math.max(...monthCounts));
   const peakDay = weekdayCounts.indexOf(Math.max(...weekdayCounts));
   const peakHour = hourCounts.indexOf(Math.max(...hourCounts));
-  const totalWords = docs.reduce((s,d) => s + (d.words || 0), 0);
+  const totalWords = docs.reduce((sum,d) => sum + (d.words || 0), 0);
   const classified = docs.filter(d=>d.category);
   const categories = classified.reduce((acc,d) => { acc[d.category]=(acc[d.category]||0)+1; return acc; },{});
   const categoryLeaders = Object.entries(categories).sort((a,b)=>b[1]-a[1]);
-  const oldest = [...docs].filter(d=>new Date(d.created).getFullYear()<year).sort((a,b)=>new Date(a.modified)-new Date(b.modified))[0];
-  const comeback = oldest && (new Date(oldest.modified)-new Date(oldest.created))/(86400000)>90 ? oldest : null;
-  const longest = [...docs].sort((a,b)=>(b.words||0)-(a.words||0))[0];
-  const totalRevisions = docs.reduce((s,d) => s + (d.revisions || 0), 0);
-  const top = [...docs].sort((a,b) => (b.revisions||0)-(a.revisions||0)).slice(0,3);
+  const comeback = [...docs].filter(d=>new Date(d.created).getFullYear()<year && new Date(d.modified).getFullYear()===year)
+    .sort((a,b)=>new Date(a.created)-new Date(b.created))[0] || null;
+  const longest = [...docs].filter(d=>d.words>0).sort((a,b)=>b.words-a.words)[0] || null;
+  const totalRevisions = docs.reduce((sum,d) => sum + (d.revisions || 0), 0);
+  const top = [...docs].filter(d=>d.revisions>0).sort((a,b)=>(b.revisions||0)-(a.revisions||0)).slice(0,3);
   const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   const hour = peakHour % 12 || 12;
-  return { docs, created, edited, events, monthCounts, peakMonth:monthNames[peakMonth], peakDay:dayNames[peakDay], peakHour:hour + (peakHour >= 12 ? ' PM' : ' AM'), totalWords, totalRevisions, top, categories:categoryLeaders, comeback, longest, busiest:Math.max(...monthCounts), personality: peakHour >= 20 || peakHour < 5 ? 'THE NIGHT OWL' : peakDay === 0 || peakDay === 6 ? 'THE WEEKEND WARRIOR' : totalRevisions / Math.max(docs.length,1) > 15 ? 'THE PERFECTIONIST' : 'THE STEADY BUILDER' };
+  const personality = !hasActivity ? 'NOT ENOUGH ACTIVITY DATA' :
+    peakHour >= 20 || peakHour < 5 ? 'THE NIGHT OWL' :
+    peakDay === 0 || peakDay === 6 ? 'THE WEEKEND WARRIOR' :
+    totalRevisions / Math.max(docs.filter(d=>d.revisions>0).length,1) > 15 ? 'THE PERFECTIONIST' : 'THE STEADY BUILDER';
+  return { docs, created, edited, events, monthCounts, peakMonth:monthNames[peakMonth], peakDay:dayNames[peakDay],
+    peakHour:hour + (peakHour >= 12 ? ' PM' : ' AM'), totalWords, totalRevisions, top, categories:categoryLeaders,
+    comeback, longest, busiest:Math.max(...monthCounts), personality, hasActivity, sampledDocs:docs.filter(d=>d.sampled).length };
 }
-
 function render() {
   const app = $('#app');
   app.innerHTML = `
@@ -118,14 +124,15 @@ async function loadGoogleData(token) {
   const start=new Date(state.year,0,1).toISOString(), end=new Date(state.year+1,0,1).toISOString();
   const activity=await api('https://driveactivity.googleapis.com/v2/activity:query',token,{method:'POST',body:JSON.stringify({pageSize:100,filter:`time >= "${start}" AND time < "${end}"`,consolidationStrategy:{none:{}}})}).catch(()=>({activities:[]}));
   const docs=files.map(f=>({id:f.id,name:f.name,created:f.createdTime,modified:f.modifiedTime,revisions:0,words:0,url:f.webViewLink}));
-  const relevant=docs.filter(d=>new Date(d.created).getFullYear()<=state.year && new Date(d.modified).getFullYear()>=state.year).slice(0,100);
+  const relevant=docs.filter(d=>new Date(d.created).getFullYear()===state.year || new Date(d.modified).getFullYear()===state.year).slice(0,40);
   toast('Reading document details…');
-  await Promise.all(relevant.slice(0,40).map(async d=>{
+  await Promise.all(relevant.map(async d=>{
     try {
       const doc=await api('https://docs.googleapis.com/v1/documents/'+d.id,token);
       const plainText=extractText(doc.body?.content||[]);
       d.words=countWordsFromText(plainText);
       d.category=classifyDocument(plainText,d.name);
+      d.sampled=true;
     } catch {}
     try {
       const rev=await api('https://www.googleapis.com/drive/v3/files/'+d.id+'/revisions?pageSize=100&fields=revisions(id,modifiedTime,lastModifyingUser(displayName,emailAddress))',token);
@@ -171,18 +178,18 @@ function renderSlide() {
   $('#nextSlide').innerHTML=state.slide===slides.length-1?'REPLAY ↻':'NEXT <span>→</span>';
   const last=state.slide===slides.length-1;
   const screens=[
-    `<div class="story-kicker">DOCS WRAPPED <span>✳</span> ${state.year}${state.mode==='demo'?' · DEMO DATA':''}</div><div class="story-center"><p class="story-overline">HEY ${escapeHTML(state.data.user||'THERE')},</p><h2>YOUR YEAR<br>WAS <em>WRITTEN.</em></h2><p class="story-small">And we have the receipts.</p><div class="story-orb"></div></div><div class="story-foot">LET'S TAKE A LOOK ↗</div>`,
-    `<div class="story-kicker">01 — THE BIG PICTURE</div><div class="story-center"><p class="story-overline">YOU CREATED</p><div class="story-number">${fmt(d.created.length)}</div><h2>NEW DOCS.<br><em>NEW IDEAS.</em></h2><p class="story-small">You touched ${fmt(d.docs.length)} documents this year.</p></div><div class="story-foot">EVERY GREAT THING STARTS WITH A BLANK PAGE.</div>`,
-    `<div class="story-kicker">02 — YOUR RHYTHM</div><div class="story-center"><p class="story-overline">YOUR MOST ACTIVE MONTH</p><h2 class="story-month">${d.peakMonth.toUpperCase()}<span>✳</span></h2><p class="story-large">You were in your <em>flow state.</em></p><div class="month-bars">${d.monthCounts.map((v,i)=>`<div><i style="height:${Math.max(6,v/Math.max(d.busiest,1)*100)}%"></i><small>${'JFMAMJJASOND'[i]}</small></div>`).join('')}</div><p class="story-small">${fmt(d.events.length)} activity events recorded.</p></div><div class="story-foot">YOUR BUSIEST DAY: ${d.peakDay.toUpperCase()} · ${d.peakHour}</div>`,
-    `<div class="story-kicker">03 — THE MAIN CHARACTERS</div><div class="story-center"><p class="story-overline">YOUR MOST REVISITED DOCS</p><h2>THE <em>HEAVY</em><br>ROTATION.</h2><div class="top-docs">${d.top.length?d.top.map((doc,i)=>`<div class="top-doc"><b>0${i+1}</b><span>${escapeHTML(doc.name)}</span><small>${fmt(doc.revisions)} revisions</small></div>`).join(''):'<p>No revision data available yet.</p>'}</div></div><div class="story-foot">SOME IDEAS JUST WON'T LEAVE YOU ALONE.</div>`,
-    `<div class="story-kicker">04 — YOUR WRITING PERSONALITY</div><div class="story-center"><p class="story-overline">BASED ON YOUR HABITS</p><div class="personality-symbol">✳</div><h2 class="personality-title">${d.personality.split(' ').map(escapeHTML).join('<br>')}</h2><p class="story-small">Most active on ${d.peakDay}s, around ${d.peakHour}.</p></div><div class="story-foot">NO JUDGEMENT. JUST GOOD DATA.</div>`,
-    `<div class="story-kicker">THAT'S A WRAP <span>✳</span></div><div class="story-center"><p class="story-overline">YOUR ${state.year}, IN A FEW NUMBERS</p><div class="final-stats"><div><b>${fmt(d.created.length)}</b><span>NEW DOCS</span></div><div><b>${fmt(d.totalWords)}</b><span>WORDS IN SAMPLED DOCS</span></div><div><b>${fmt(d.totalRevisions)}</b><span>REVISIONS FOUND</span></div></div><h2>KEEP<br><em>WRITING.</em></h2><p class="story-small">The next chapter is yours.</p></div><div class="story-foot"><button class="share-btn" id="shareBtn">COPY MY RECAP ↗</button><span>DOCS WRAPPED · ${state.year}</span></div>`
-    `<div class="story-kicker">05 — WHAT YOU WRITE</div><div class="story-center"><p class="story-overline">YOUR DOCS, BY CONTENT</p><h2>YOUR<br><em>UNIVERSE.</em></h2><div class="category-list">${d.categories.length?d.categories.slice(0,5).map(([name,count])=>`<div><span>${escapeHTML(name)}</span><b>${fmt(count)}</b></div>`).join(''):'<p>Not enough document text was available to classify.</p>'}</div><p class="story-small">Estimated from text in up to 100 Docs. Categories can overlap in real life.</p></div><div class="story-foot">CONTENT IS ANALYSED IN THIS BROWSER ONLY.</div>`,
-    `<div class="story-kicker">06 — THE LITTLE DETAILS</div><div class="story-center"><p class="story-overline">YOUR YEAR HAD A FEW PLOT TWISTS</p><h2>THE<br><em>PATTERNS.</em></h2><div class="pattern-list"><div><small>LONGEST DOCUMENT</small><b>${escapeHTML(d.longest?.name||'Not available')}</b><span>${fmt(d.longest?.words||0)} words in current snapshot</span></div><div><small>COMEBACK DOCUMENT</small><b>${escapeHTML(d.comeback?.name||'No clear comeback found')}</b><span>${d.comeback?'An older Doc was active again this year.':'No older document with a clear long gap was found.'}</span></div><div><small>AVERAGE REVISIONS</small><b>${d.docs.length?(d.totalRevisions/d.docs.length).toFixed(1):'0'}</b><span>Visible revision records per Doc</span></div></div></div><div class="story-foot">SMALL CLUES. BIG YEAR.</div>`,
+    `<div class="story-kicker">DOCS WRAPPED <span>✳</span> ${state.year}${state.mode==='demo'?' · DEMO DATA':''}</div><div class="story-center"><p class="story-overline">HEY ${escapeHTML(state.data.user||'THERE')},</p><h2>YOUR YEAR<br>WAS <em>WRITTEN.</em></h2><p class="story-small">A look at the Docs you made, changed and filled with ideas.</p><div class="story-orb"></div></div><div class="story-foot">LET'S TAKE A LOOK ↗</div>`,
+    `<div class="story-kicker">01 — THE BIG PICTURE</div><div class="story-center"><p class="story-overline">YOU CREATED</p><div class="story-number">${fmt(d.created.length)}</div><h2>NEW DOCS.<br><em>NEW IDEAS.</em></h2><p class="story-small">You touched ${fmt(d.docs.length)} Docs this year. ${fmt(d.edited.length)} had a latest modification date in ${state.year}.</p></div><div class="story-foot">GOOGLE DOCS ONLY.</div>`,
+    `<div class="story-kicker">02 — YOUR RHYTHM</div><div class="story-center"><p class="story-overline">${d.hasActivity?'YOUR MOST ACTIVE MONTH':'ACTIVITY DATA UNAVAILABLE'}</p><h2 class="story-month">${d.hasActivity?d.peakMonth.toUpperCase():'NO DATA'}${d.hasActivity?'<span>✳</span>':''}</h2><p class="story-large">Your year had a rhythm.</p><div class="month-bars">${d.monthCounts.map((v,i)=>`<div><i style="height:${Math.max(6,v/Math.max(d.busiest,1)*100)}%"></i><small>${'JFMAMJJASOND'[i]}</small></div>`).join('')}</div><p class="story-small">${fmt(d.events.length)} activity events returned by Google.</p></div><div class="story-foot">${d.hasActivity?'BUSIEST DAY: '+d.peakDay.toUpperCase()+' · '+d.peakHour:'Google returned no activity timestamps for this year.'}</div>`,
+    `<div class="story-kicker">03 — THE MAIN CHARACTERS</div><div class="story-center"><p class="story-overline">YOUR MOST REVISED DOCS</p><h2>THE <em>HEAVY</em><br>ROTATION.</h2><div class="top-docs">${d.top.length?d.top.map((doc,i)=>`<div class="top-doc"><b>0${i+1}</b><span>${escapeHTML(doc.name)}</span><small>${fmt(doc.revisions)} visible revisions</small></div>`).join(''):'<p>No revision records were available for the sampled Docs.</p>'}</div></div><div class="story-foot">REVISIONS ARE NOT THE SAME AS KEYSTROKES.</div>`,
+    `<div class="story-kicker">04 — WHAT YOU WRITE</div><div class="story-center"><p class="story-overline">A ROUGH CONTENT BREAKDOWN</p><h2>YOUR<br><em>UNIVERSE.</em></h2><div class="category-list">${d.categories.length?d.categories.slice(0,6).map(([name,count])=>`<div><span>${escapeHTML(name)}</span><b>${fmt(count)}</b></div>`).join(''):'<p>Not enough document text was available to classify.</p>'}</div><p class="story-small">Keyword-based estimates from ${fmt(d.sampledDocs)} Docs. One best-fit label per Doc.</p></div><div class="story-foot">TEXT ANALYSIS RUNS LOCALLY IN YOUR BROWSER.</div>`,
+    `<div class="story-kicker">05 — THE LITTLE DETAILS</div><div class="story-center"><p class="story-overline">YOUR YEAR HAD A FEW PLOT TWISTS</p><h2>THE<br><em>PATTERNS.</em></h2><div class="pattern-list"><div><small>LONGEST DOC IN THE SAMPLE</small><b>${escapeHTML(d.longest?.name||'Not available')}</b><span>${fmt(d.longest?.words||0)} words in its current snapshot</span></div><div><small>COMEBACK DOC</small><b>${escapeHTML(d.comeback?.name||'No clear comeback found')}</b><span>${d.comeback?'Created before '+state.year+' and last modified during '+state.year+'.':'No older Doc with a latest modification in this year was found.'}</span></div><div><small>AVERAGE VISIBLE REVISIONS</small><b>${d.docs.filter(doc=>doc.revisions>0).length?(d.totalRevisions/d.docs.filter(doc=>doc.revisions>0).length).toFixed(1):'—'}</b><span>Across Docs with revision data available</span></div></div></div><div class="story-foot">CURRENT WORD COUNTS, NOT HISTORICAL WORD TOTALS.</div>`,
+    `<div class="story-kicker">06 — YOUR WRITING PERSONALITY</div><div class="story-center"><p class="story-overline">BASED ON YOUR ACTIVITY PATTERNS</p><div class="personality-symbol">✳</div><h2 class="personality-title">${d.personality.split(' ').map(escapeHTML).join('<br>')}</h2><p class="story-small">${d.hasActivity?'Your activity leaned toward '+d.peakDay+'s, around '+d.peakHour+'.':'There was not enough activity data to make a useful guess.'}</p></div><div class="story-foot">A PLAYFUL LABEL, NOT A SCIENTIFIC PROFILE.</div>`,
+    `<div class="story-kicker">THAT'S A WRAP <span>✳</span></div><div class="story-center"><p class="story-overline">YOUR ${state.year}, IN A FEW NUMBERS</p><div class="final-stats"><div><b>${fmt(d.created.length)}</b><span>NEW DOCS</span></div><div><b>${fmt(d.totalWords)}</b><span>CURRENT WORDS IN SAMPLE</span></div><div><b>${fmt(d.totalRevisions)}</b><span>VISIBLE REVISIONS</span></div></div><h2>KEEP<br><em>WRITING.</em></h2><p class="story-small">The next chapter is yours.</p></div><div class="story-foot"><button class="share-btn" id="shareBtn">COPY MY RECAP ↗</button><span>DOCS WRAPPED · ${state.year}</span></div>`
   ];
   content.className='story-content slide-'+state.slide;
   content.innerHTML=screens[state.slide];
-  if(last) $('#shareBtn').onclick=()=>{ const summary=`My ${state.year} Docs Wrapped: ${d.created.length} new Docs, ${d.docs.length} Docs touched, ${d.totalWords.toLocaleString()} current words across sampled Docs, ${d.totalRevisions} visible revisions. Most common content: ${d.categories[0]?.[0]||'unknown'}. Writing personality: ${d.personality}. #DocsWrapped`; navigator.clipboard.writeText(summary).then(()=>toast('Recap copied!')).catch(()=>toast('Could not access clipboard.')); };
+  if(last) $('#shareBtn').onclick=()=>{ const summary=`My ${state.year} Docs Wrapped: ${d.created.length} new Docs, ${d.docs.length} Docs created or last modified this year, ${d.totalWords.toLocaleString()} current words in the sample, ${d.totalRevisions} visible revisions. Most common content: ${d.categories[0]?.[0]||'unknown'}. Writing personality: ${d.personality}. #DocsWrapped`; navigator.clipboard.writeText(summary).then(()=>toast('Recap copied!')).catch(()=>toast('Could not access clipboard.')); };
 }
 render();
 const savedClient=localStorage.getItem('docswrapped-client-id');
